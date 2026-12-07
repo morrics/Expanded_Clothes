@@ -144,7 +144,8 @@ namespace Expanded_Clothes
 
             dirtinessSettings = Settings.AddHeader("Dirtiness and Sweat", true, true);
             Settings.AddText("All sliders use a 0-100 position; 50 is the default.");
-            Settings.AddText("Rate sliders set base rates; global speed scales them.");
+            Settings.AddText("Global speed scales game gains and the rates below.");
+            Settings.AddText("Rate sliders define their base values.");
             dirtinessSliderSettings.Clear();
             dirtinessSliderSettingsById.Clear();
             AddDirtinessSlider(GlobalDirtinessRateId, "Dirtiness speed", 0f, DefaultGlobalDirtinessRate, 2f * DefaultGlobalDirtinessRate, 6, " dirtiness units/s");
@@ -269,9 +270,9 @@ namespace Expanded_Clothes
         internal float BodySweatThreshold => GetDirtinessSettingValue("dirt_body_sweat_threshold");
         internal float GlobalDirtinessRateMultiplier => GetDirtinessSettingValue(GlobalDirtinessRateId) / DefaultGlobalDirtinessRate;
         internal float ClothesFromBodyRate => GetDirtinessSettingValue("dirt_clothes_from_body_rate") * GlobalDirtinessRateMultiplier;
-        internal float BodyFromClothesRate => GetDirtinessSettingValue("dirt_body_from_clothes_rate") * GlobalDirtinessRateMultiplier;
-        internal float BodySweatMinRate => GetDirtinessSettingValue("dirt_body_sweat_min_rate") * GlobalDirtinessRateMultiplier;
-        internal float BodySweatMaxRate => GetDirtinessSettingValue("dirt_body_sweat_max_rate") * GlobalDirtinessRateMultiplier;
+        internal float BodyFromClothesRate => GetDirtinessSettingValue("dirt_body_from_clothes_rate");
+        internal float BodySweatMinRate => GetDirtinessSettingValue("dirt_body_sweat_min_rate");
+        internal float BodySweatMaxRate => GetDirtinessSettingValue("dirt_body_sweat_max_rate");
         internal float JacketHeatContribution => GetDirtinessSettingValue("dirt_heat_jacket");
         internal float CoverallHeatContribution => GetDirtinessSettingValue("dirt_heat_coverall");
         internal float NoClothesHeatContribution => GetDirtinessSettingValue("dirt_heat_no_clothes");

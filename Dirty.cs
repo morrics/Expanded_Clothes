@@ -16,6 +16,8 @@ namespace Expanded_Clothes
         public FsmInt clothingType;
 
         private FsmFloat playerSweat;
+        private float previousPlayerDirtiness;
+        private bool hasPreviousPlayerDirtiness;
 
         private PlayMakerFSM bodyTempFsm;
         private FsmFloat bodyheatAdd;
@@ -37,6 +39,8 @@ namespace Expanded_Clothes
             PLAYER = GameObject.Find("PLAYER");
 
             playerDirtness = FsmVariables.GlobalVariables.GetFsmFloat("PlayerDirtiness");
+            previousPlayerDirtiness = Mathf.Clamp(playerDirtness.Value, 0f, MaxDirtness);
+            hasPreviousPlayerDirtiness = true;
             playerSweat = FsmVariables.GlobalVariables.GetFsmFloat("PlayerSweat");
 
             var clothingFsm = GameObject.Find("PLAYER/Pivot/AnimPivot/Camera/FPSCamera/FPSCamera/Clothing").GetComponent<PlayMakerFSM>();
@@ -95,6 +99,27 @@ namespace Expanded_Clothes
 
             ApplySweatToPlayerDirtiness(sweat, settings);
             ApplyHeat(type, settings);
+        }
+
+        // Run after game Update methods so vanilla dirtiness gains can be scaled.
+        private void LateUpdate()
+        {
+            Expanded_Clothes settings = Expanded_Clothes.Instance;
+            if (playerDirtness == null || settings == null || !hasPreviousPlayerDirtiness)
+                return;
+
+            float currentPlayerDirtiness = playerDirtness.Value;
+            if (currentPlayerDirtiness > previousPlayerDirtiness)
+            {
+                float increase = currentPlayerDirtiness - previousPlayerDirtiness;
+                currentPlayerDirtiness = Mathf.Clamp(
+                    previousPlayerDirtiness + increase * settings.GlobalDirtinessRateMultiplier,
+                    0f,
+                    MaxDirtness);
+                playerDirtness.Value = currentPlayerDirtiness;
+            }
+
+            previousPlayerDirtiness = currentPlayerDirtiness;
         }
 
         private void ApplyDirtyExchange(ref float clothesDirty, float sweat, Expanded_Clothes settings)
