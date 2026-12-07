@@ -3,6 +3,7 @@ using MSCLoader;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using UnityEngine;
 using UniversalShoppingSystem;
 using static MSCLoader.SettingsButton;
@@ -11,6 +12,9 @@ namespace Expanded_Clothes
 {
     public class Expanded_Clothes : Mod
     {
+        private const string GlobalDirtinessRateId = "dirt_global_rate";
+        private const float DefaultGlobalDirtinessRate = 100f / 1800f;
+
         private sealed class DirtinessSliderSetting
         {
             public SettingsSlider Slider;
@@ -20,8 +24,11 @@ namespace Expanded_Clothes
             public float MaxValue;
             public int DecimalPoints;
             public string Suffix;
+            public bool ScalesWithGlobalRate;
             public float LastPosition;
             public bool HasLastPosition;
+            public float LastDisplayedValue;
+            public bool HasLastDisplayedValue;
         }
 
         public string Commit => BuildInfo.Commit;
@@ -53,6 +60,14 @@ namespace Expanded_Clothes
         private DirtinessSliderSetting bodySweatMinRateSetting;
         private DirtinessSliderSetting bodySweatMaxRateSetting;
         private bool updatingDirtinessSettings;
+        // MSCLoader resets its setting model without updating the private UI binding.
+        private static readonly FieldInfo SettingsElementField = typeof(ModSetting).GetField("SettingsElement", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo SettingsSliderControlField = SettingsElementField != null
+            ? SettingsElementField.FieldType.GetField("slider", BindingFlags.Instance | BindingFlags.Public)
+            : null;
+        private static readonly PropertyInfo SettingsSliderValueProperty = SettingsSliderControlField != null
+            ? SettingsSliderControlField.FieldType.GetProperty("value", BindingFlags.Instance | BindingFlags.Public)
+            : null;
 
         public SettingsCheckBox sHouse;
         public SettingsCheckBox sAparment;
@@ -127,21 +142,23 @@ namespace Expanded_Clothes
             Settings.AddText("This button remove save, and reset clothes position");
             Settings.AddButton("Reset clothes", ActivateItems, (ButtonIcon)13);
 
-            dirtinessSettings = Settings.AddHeader("Dirtiness and Sweat", true, false);
+            dirtinessSettings = Settings.AddHeader("Dirtiness and Sweat", true, true);
             Settings.AddText("All sliders use a 0-100 position; 50 is the default.");
+            Settings.AddText("Rate sliders set base rates; global speed scales them.");
             dirtinessSliderSettings.Clear();
             dirtinessSliderSettingsById.Clear();
-            AddDirtinessSlider("dirt_clothes_sweat_threshold", "Sweat threshold for clothing dirtiness", 0f, 20f, 100f, 1, " sweat units");
-            AddDirtinessSlider("dirt_clothes_sweat_multiplier", "Clothing dirtiness multiplier from sweat", 1f, 10f, 100f, 2, "x");
-            AddDirtinessSlider("dirt_body_sweat_threshold", "Sweat threshold for body dirtiness", 0f, 20f, 100f, 1, " sweat units");
-            AddDirtinessSlider("dirt_clothes_from_body_rate", "Clothing dirtiness rate from body", 0f, 100f / 1800f, 200f / 1800f, 6, " dirtiness units/s");
-            AddDirtinessSlider("dirt_body_from_clothes_rate", "Body dirtiness rate from clothes", 0f, 100f / 1800f, 200f / 1800f, 6, " dirtiness units/s");
-            bodySweatMinRateSetting = AddDirtinessSlider("dirt_body_sweat_min_rate", "Minimum body dirtiness rate from sweat", 0f, 0.02f, 0.04f, 4, " dirtiness units/s");
-            bodySweatMaxRateSetting = AddDirtinessSlider("dirt_body_sweat_max_rate", "Maximum body dirtiness rate from sweat", 0f, 0.08f, 0.16f, 4, " dirtiness units/s");
-            AddDirtinessSlider("dirt_heat_jacket", "Jacket heat contribution", 0f, 0.5f, 1f, 2, "");
-            AddDirtinessSlider("dirt_heat_coverall", "Coverall heat contribution", 0f, 1.8f, 3.6f, 3, "");
-            AddDirtinessSlider("dirt_heat_no_clothes", "Heat contribution without clothes", 0f, 0.025f, 0.05f, 4, "");
-            AddDirtinessSlider("dirt_heat_dirty_multiplier", "Dirty clothing heat multiplier", 0f, 0.4f, 1f, 3, "x");
+            AddDirtinessSlider(GlobalDirtinessRateId, "Dirtiness speed", 0f, DefaultGlobalDirtinessRate, 2f * DefaultGlobalDirtinessRate, 6, " dirtiness units/s");
+            AddDirtinessSlider("dirt_clothes_sweat_threshold", "Clothing sweat threshold", 0f, 20f, 100f, 1, " sweat units", " sweat units");
+            AddDirtinessSlider("dirt_clothes_sweat_multiplier", "Sweat-to-clothing multiplier", 1f, 10f, 100f, 2, "x", "x");
+            AddDirtinessSlider("dirt_body_sweat_threshold", "Body sweat threshold", 0f, 20f, 100f, 1, " sweat units", " sweat units");
+            AddDirtinessSlider("dirt_clothes_from_body_rate", "Body -> clothes dirt/s", 0f, DefaultGlobalDirtinessRate, 200f / 1800f, 6, " dirtiness units/s", "", true);
+            AddDirtinessSlider("dirt_body_from_clothes_rate", "Clothes -> body dirt/s", 0f, DefaultGlobalDirtinessRate, 200f / 1800f, 6, " dirtiness units/s", "", true);
+            bodySweatMinRateSetting = AddDirtinessSlider("dirt_body_sweat_min_rate", "Body dirt from sweat min/s", 0f, 0.02f, 0.04f, 4, " dirtiness units/s", "", true);
+            bodySweatMaxRateSetting = AddDirtinessSlider("dirt_body_sweat_max_rate", "Body dirt from sweat max/s", 0f, 0.08f, 0.16f, 4, " dirtiness units/s", "", true);
+            AddDirtinessSlider("dirt_heat_jacket", "Jacket heat", 0f, 0.5f, 1f, 2, "");
+            AddDirtinessSlider("dirt_heat_coverall", "Coverall heat", 0f, 1.8f, 3.6f, 3, "");
+            AddDirtinessSlider("dirt_heat_no_clothes", "No-clothes heat", 0f, 0.025f, 0.05f, 4, "");
+            AddDirtinessSlider("dirt_heat_dirty_multiplier", "Dirty clothing heat multiplier", 0f, 0.4f, 1f, 3, "x", "x");
             RefreshDirtinessSettingValues();
 
             var settingsToReset = new ModSetting[dirtinessSliderSettings.Count];
@@ -250,16 +267,17 @@ namespace Expanded_Clothes
         internal float ClothesSweatThreshold => GetDirtinessSettingValue("dirt_clothes_sweat_threshold");
         internal float ClothesSweatMultiplier => GetDirtinessSettingValue("dirt_clothes_sweat_multiplier");
         internal float BodySweatThreshold => GetDirtinessSettingValue("dirt_body_sweat_threshold");
-        internal float ClothesFromBodyRate => GetDirtinessSettingValue("dirt_clothes_from_body_rate");
-        internal float BodyFromClothesRate => GetDirtinessSettingValue("dirt_body_from_clothes_rate");
-        internal float BodySweatMinRate => GetDirtinessSettingValue("dirt_body_sweat_min_rate");
-        internal float BodySweatMaxRate => GetDirtinessSettingValue("dirt_body_sweat_max_rate");
+        internal float GlobalDirtinessRateMultiplier => GetDirtinessSettingValue(GlobalDirtinessRateId) / DefaultGlobalDirtinessRate;
+        internal float ClothesFromBodyRate => GetDirtinessSettingValue("dirt_clothes_from_body_rate") * GlobalDirtinessRateMultiplier;
+        internal float BodyFromClothesRate => GetDirtinessSettingValue("dirt_body_from_clothes_rate") * GlobalDirtinessRateMultiplier;
+        internal float BodySweatMinRate => GetDirtinessSettingValue("dirt_body_sweat_min_rate") * GlobalDirtinessRateMultiplier;
+        internal float BodySweatMaxRate => GetDirtinessSettingValue("dirt_body_sweat_max_rate") * GlobalDirtinessRateMultiplier;
         internal float JacketHeatContribution => GetDirtinessSettingValue("dirt_heat_jacket");
         internal float CoverallHeatContribution => GetDirtinessSettingValue("dirt_heat_coverall");
         internal float NoClothesHeatContribution => GetDirtinessSettingValue("dirt_heat_no_clothes");
         internal float DirtyHeatMultiplier => GetDirtinessSettingValue("dirt_heat_dirty_multiplier");
 
-        private DirtinessSliderSetting AddDirtinessSlider(string id, string name, float minValue, float defaultValue, float maxValue, int decimalPoints, string suffix)
+        private DirtinessSliderSetting AddDirtinessSlider(string id, string name, float minValue, float defaultValue, float maxValue, int decimalPoints, string suffix, string rangeSuffix = "", bool scalesWithGlobalRate = false)
         {
             var setting = new DirtinessSliderSetting
             {
@@ -267,15 +285,16 @@ namespace Expanded_Clothes
                 DefaultValue = defaultValue,
                 MaxValue = maxValue,
                 DecimalPoints = decimalPoints,
-                Suffix = suffix
+                Suffix = suffix,
+                ScalesWithGlobalRate = scalesWithGlobalRate
             };
             dirtinessSliderSettings.Add(setting);
             dirtinessSliderSettingsById.Add(id, setting);
 
-            string range = FormatDirtinessValue(minValue, decimalPoints) + suffix
-                + "-" + FormatDirtinessValue(maxValue, decimalPoints) + suffix
-                + "; default " + FormatDirtinessValue(defaultValue, decimalPoints) + suffix;
-            setting.Slider = Settings.AddSlider(id, name + " (range: " + range + ")",
+            string range = " [" + FormatDirtinessRangeValue(minValue, decimalPoints)
+                + "-" + FormatDirtinessRangeValue(maxValue, decimalPoints)
+                + "; default " + FormatDirtinessRangeValue(defaultValue, decimalPoints) + rangeSuffix + "]";
+            setting.Slider = Settings.AddSlider(id, name + range,
                 0f, 100f, 50f, RefreshDirtinessSettingValues, 0, true);
             setting.ValueText = Settings.AddText("");
             return setting;
@@ -284,6 +303,12 @@ namespace Expanded_Clothes
         private static string FormatDirtinessValue(float value, int decimalPoints)
         {
             return value.ToString("F" + decimalPoints);
+        }
+
+        private static string FormatDirtinessRangeValue(float value, int decimalPoints)
+        {
+            string format = decimalPoints > 0 ? "0." + new string('#', decimalPoints) : "0";
+            return value.ToString(format);
         }
 
         private void RefreshDirtinessSettingValues()
@@ -347,15 +372,35 @@ namespace Expanded_Clothes
             bool positionChanged = !setting.HasLastPosition || position != setting.LastPosition;
             if (positionChanged)
             {
-                float gameValue = SliderPositionToValue(position, setting.MinValue, setting.DefaultValue, setting.MaxValue);
-                setting.ValueText.SetValue("Game value: " + FormatDirtinessValue(gameValue, setting.DecimalPoints) + setting.Suffix);
                 setting.LastPosition = position;
                 setting.HasLastPosition = true;
             }
 
-            var sliderElement = setting.Slider.SettingsElement;
-            if (sliderElement != null && sliderElement.slider != null && sliderElement.slider.value != position)
-                sliderElement.slider.value = position;
+            float gameValue = SliderPositionToValue(position, setting.MinValue, setting.DefaultValue, setting.MaxValue);
+            if (setting.ScalesWithGlobalRate)
+                gameValue *= GlobalDirtinessRateMultiplier;
+            if (!setting.HasLastDisplayedValue || gameValue != setting.LastDisplayedValue)
+            {
+                setting.ValueText.SetValue("Game value: " + FormatDirtinessValue(gameValue, setting.DecimalPoints) + setting.Suffix);
+                setting.LastDisplayedValue = gameValue;
+                setting.HasLastDisplayedValue = true;
+            }
+
+            if (SettingsElementField == null)
+                throw new InvalidOperationException("MSCLoader settings UI binding was not found.");
+            object sliderElement = SettingsElementField.GetValue(setting.Slider);
+            if (sliderElement == null || (UnityEngine.Object)sliderElement == null)
+                return;
+            if (SettingsSliderControlField == null || SettingsSliderValueProperty == null)
+                throw new InvalidOperationException("MSCLoader slider UI control was not found.");
+
+            object sliderControl = SettingsSliderControlField.GetValue(sliderElement);
+            if (sliderControl == null || (UnityEngine.Object)sliderControl == null)
+                return;
+
+            float sliderPosition = (float)SettingsSliderValueProperty.GetValue(sliderControl, null);
+            if (sliderPosition != position)
+                SettingsSliderValueProperty.SetValue(sliderControl, position, null);
         }
 
         private void wash_visible() => wash.SetVisibility(DirtyСlothes.GetValue());
@@ -824,9 +869,9 @@ namespace Expanded_Clothes
                         vhats.GetChild(i).gameObject.SetActive(false);
 
                     for (int i = 0; i < 3; i++)
-                        vhats.GetChild(i).gameObject.SetActive(Random.value < 0.5f);
+                        vhats.GetChild(i).gameObject.SetActive(UnityEngine.Random.value < 0.5f);
 
-                    if (Random.value < 0.5f)
+                    if (UnityEngine.Random.value < 0.5f)
                         vhats.GetChild(3).gameObject.SetActive(true);
                     else
                         vhats.GetChild(4).gameObject.SetActive(true);
