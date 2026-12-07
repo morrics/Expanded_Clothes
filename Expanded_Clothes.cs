@@ -24,6 +24,7 @@ namespace Expanded_Clothes
             + $"\nBuild (commit): <color=cyan>{Commit}</color>";
 
         public SettingsHeader reset;
+        public SettingsHeader dirtinessSettings;
 
         public SettingsCheckBox Shelfs;
         public SettingsCheckBox Racks;
@@ -106,6 +107,7 @@ namespace Expanded_Clothes
             Settings.AddText("This button remove save, and reset clothes position");
             Settings.AddButton("Reset clothes", ActivateItems, (ButtonIcon)13);
 
+            dirtinessSettings = Settings.AddHeader("Загрязнение и пот", true, false);
             Locations = Settings.AddHeader("Shelfs", true, false);
             Settings.AddText("When disabling locations, ensure that they do not contain any clothing, otherwise you will have to reset it");
             sHouse = Settings.AddCheckBox("sHouse", "Shelf in parrent house", true);
