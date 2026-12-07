@@ -9,9 +9,6 @@ namespace Expanded_Clothes
     {
         private const float MaxDirtness = 100f;
 
-        private const float SecondsToDirtyFromClothes = 30f * 60f;
-        private const float SecondsToDirtyClothesFromPlayer = 30f * 60f;
-
         public float JacketDirty;
         public float CoverallDirty;
 
@@ -69,6 +66,10 @@ namespace Expanded_Clothes
 
         private void Update()
         {
+            JacketDirty = Mathf.Clamp(JacketDirty, 0f, MaxDirtness);
+            CoverallDirty = Mathf.Clamp(CoverallDirty, 0f, MaxDirtness);
+            playerDirtness.Value = Mathf.Clamp(playerDirtness.Value, 0f, MaxDirtness);
+
             if (JacketDirty <= 50)
                 infoJacket = "clean";
             if (JacketDirty >= 50 && JacketDirty <= 70)
@@ -84,49 +85,52 @@ namespace Expanded_Clothes
                 infoCoverall = "extremely dirty";
 
             int type = clothingType.Value;
+            float sweat = playerSweat != null ? Mathf.Clamp(playerSweat.Value, 0f, 100f) : 0f;
+            Expanded_Clothes settings = Expanded_Clothes.Instance;
 
             if (type == 1)
-                ApplyDirtyExchange(ref JacketDirty);
+                ApplyDirtyExchange(ref JacketDirty, sweat, settings);
             else if (type == 2)
-                ApplyDirtyExchange(ref CoverallDirty);
+                ApplyDirtyExchange(ref CoverallDirty, sweat, settings);
 
-            ApplySweatToPlayerDirtiness();
-            ApplyHeat(type);
+            ApplySweatToPlayerDirtiness(sweat, settings);
+            ApplyHeat(type, settings);
         }
 
-        private void ApplyDirtyExchange(ref float clothesDirty)
+        private void ApplyDirtyExchange(ref float clothesDirty, float sweat, Expanded_Clothes settings)
         {
             float delta = Time.deltaTime;
 
             float p = Mathf.Clamp(playerDirtness.Value, 0f, MaxDirtness);
             float c = Mathf.Clamp(clothesDirty, 0f, MaxDirtness);
 
-            float sweat = playerSweat != null ? playerSweat.Value : 0f;
-            float clothesFromPlayerMult = (sweat > 20f) ? 10f : 1f;
+            float clothesFromPlayerRate = settings.ClothesFromBodyRate;
+            if (sweat > settings.ClothesSweatThreshold)
+                clothesFromPlayerRate *= settings.ClothesSweatMultiplier;
 
             if (p > c)
             {
-                float rate = (MaxDirtness / SecondsToDirtyClothesFromPlayer) * clothesFromPlayerMult;
-                c = Mathf.MoveTowards(c, p, rate * delta);
+                c = Mathf.MoveTowards(c, p, clothesFromPlayerRate * delta);
             }
 
             if (c > p)
             {
-                float rate = MaxDirtness / SecondsToDirtyFromClothes;
-                p = Mathf.MoveTowards(p, c, rate * delta);
-                playerDirtness.Value = p;
+                p = Mathf.MoveTowards(p, c, settings.BodyFromClothesRate * delta);
             }
 
+            playerDirtness.Value = p;
             clothesDirty = c;
         }
-        private void ApplyHeat(int type)
+        private void ApplyHeat(int type, Expanded_Clothes settings)
         {
-            float baseHeat = type == 1 ? 0.5f : type == 2 ? 1.8f : 0.025f;
+            float baseHeat = type == 1 ? settings.JacketHeatContribution
+                : type == 2 ? settings.CoverallHeatContribution
+                : settings.NoClothesHeatContribution;
             float dirt = type == 1 ? JacketDirty : type == 2 ? CoverallDirty : 0f;
 
             dirt = Mathf.Clamp(dirt, 0f, 100f);
 
-            float heatMult = Mathf.Lerp(1f, 0.4f, dirt / 100f);
+            float heatMult = Mathf.Lerp(1f, settings.DirtyHeatMultiplier, dirt / 100f);
             bodyheatAdd.Value = baseHeat * heatMult;
 
             /*if (type == 1 || type == 2)
@@ -141,12 +145,15 @@ namespace Expanded_Clothes
             }*/ //TODO: reworking sweat system
         }
 
-        private void ApplySweatToPlayerDirtiness()
+        private void ApplySweatToPlayerDirtiness(float sweat, Expanded_Clothes settings)
         {
-            float sweat = playerSweat.Value;
-            if (sweat > 20f)
+            float sweatThreshold = settings.BodySweatThreshold;
+            if (sweat > sweatThreshold)
             {
-                float addPerSec = Mathf.Lerp(0.02f, 0.08f, Mathf.InverseLerp(20f, 100f, sweat));
+                float addPerSec = Mathf.Lerp(
+                    settings.BodySweatMinRate,
+                    settings.BodySweatMaxRate,
+                    Mathf.InverseLerp(sweatThreshold, 100f, sweat));
                 playerDirtness.Value = Mathf.Clamp(playerDirtness.Value + addPerSec * Time.deltaTime, 0f, MaxDirtness);
             }
         }
