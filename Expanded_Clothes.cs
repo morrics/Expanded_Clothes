@@ -1,5 +1,6 @@
 ﻿using HowMuchIsLeft;
 using MSCLoader;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -158,6 +159,29 @@ namespace Expanded_Clothes
             Settings.AddText("<b>GitHub repository (Source code + WIKI WITH API FOR MODDERS)</b>", TextAlignment.Center);
             Settings.AddButton("SHOW ON <color=#FFA500>GITHUB.COM</color>", GITHUB_REPO, Color.black, Color.white, (ButtonIcon)2);
         }
+
+        private static float SliderPositionToValue(float position, float minValue, float defaultValue, float maxValue)
+        {
+            if (float.IsNaN(position) || float.IsInfinity(position))
+                throw new ArgumentOutOfRangeException(nameof(position));
+            if (float.IsNaN(minValue) || float.IsInfinity(minValue))
+                throw new ArgumentOutOfRangeException(nameof(minValue));
+            if (float.IsNaN(defaultValue) || float.IsInfinity(defaultValue))
+                throw new ArgumentOutOfRangeException(nameof(defaultValue));
+            if (float.IsNaN(maxValue) || float.IsInfinity(maxValue))
+                throw new ArgumentOutOfRangeException(nameof(maxValue));
+            if (minValue > defaultValue || defaultValue > maxValue)
+                throw new ArgumentException("Slider values must satisfy minValue <= defaultValue <= maxValue.");
+
+            position = Mathf.Clamp(position, 0f, 100f);
+            if (position == 50f)
+                return defaultValue;
+            if (position < 50f)
+                return Mathf.Lerp(minValue, defaultValue, position / 50f);
+
+            return Mathf.Lerp(defaultValue, maxValue, (position - 50f) / 50f);
+        }
+
         private void wash_visible() => wash.SetVisibility(DirtyСlothes.GetValue());
         private void s_locs_vis() => Locations.SetVisibility(Shelfs.GetValue());
         private void r_locs_vis() => Locations2.SetVisibility(Racks.GetValue());
